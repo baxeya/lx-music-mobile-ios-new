@@ -27,7 +27,6 @@ jobs:
 
       - name: Build unsigned app (CODE_SIGNING off)
         run: |
-          set -o pipefail
           cd ios
           xcodebuild -workspace LxMusicMobile.xcworkspace \
                      -scheme LxMusicMobile \
@@ -36,12 +35,11 @@ jobs:
                      build \
                      CODE_SIGNING_ALLOWED=NO \
                      CODE_SIGNING_REQUIRED=NO \
-                     CODE_SIGN_IDENTITY="" > /tmp/xcodebuild.log 2>&1
-          RC=$?
-          echo "xcodebuild exit=$RC"
-          tail -30 /tmp/xcodebuild.log
-          cp /tmp/xcodebuild.log .
-          exit $RC
+                     CODE_SIGN_IDENTITY="" > /tmp/xcodebuild.log 2>&1 || RC=$?
+          echo "xcodebuild exit=${RC:-0}"
+          tail -40 /tmp/xcodebuild.log
+          cp /tmp/xcodebuild.log ../xcodebuild.log
+          exit ${RC:-0}
 
       - name: Package IPA (Payload 结构)
         if: success()
@@ -72,5 +70,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: ios/xcodebuild.log
+          path: xcodebuild.log
           if-no-files-found: warn
