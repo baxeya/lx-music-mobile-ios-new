@@ -24,6 +24,7 @@ jobs:
 
       - name: Build unsigned app (CODE_SIGNING off)
         run: |
+          set -o pipefail
           cd ios
           xcodebuild -workspace LXMusicMobile.xcworkspace \
                      -scheme LXMusicMobile \
@@ -32,16 +33,22 @@ jobs:
                      build \
                      CODE_SIGNING_ALLOWED=NO \
                      CODE_SIGNING_REQUIRED=NO \
-                     CODE_SIGN_IDENTITY="" 2>&1 | tail -60
-          echo "=== 产物搜索 ==="
-          find . -maxdepth 5 -name "*.app" -type d | head -5
+                     CODE_SIGN_IDENTITY="" > /tmp/xcodebuild.log 2>&1
+          RC=$?
+          echo "xcodebuild exit=$RC"
+          tail -30 /tmp/xcodebuild.log
+          cp /tmp/xcodebuild.log .
+          exit $RC
 
       - name: Package IPA (Payload 结构)
+        if: success()
         run: |
           set -e
           APP=$(find ios/build -name "*.app" -type d | head -1)
           if [ -z "$APP" ]; then
-            echo "!! 没找到 .app 产物"; exit 1
+            echo "!! 没找到 .app 产物"
+            find ios/build -maxdepth 3 -type d | head -20
+            exit 1
           fi
           echo "app: $APP"
           cd ios/build
@@ -51,7 +58,16 @@ jobs:
           unzip -l lx-music-ios-download.ipa | tail -3
 
       - name: Upload artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: lx-music-ios-ipa
           path: ios/build/lx-music-ios-download.ipa
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ios/xcodebuild.log
+          if-no-files-found: warn
