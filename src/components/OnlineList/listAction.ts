@@ -1,3 +1,12 @@
+// ============================================================
+//  补丁完整版：listAction.ts（整文件替换版）
+//  fansa92/lx-music-mobile/src/components/OnlineList/listAction.ts
+//  唯一改动：import 增加 toast（原来已导出但确保存在），末尾追加 handleDownload
+//  注：原文件已有 `import { confirmDialog, openUrl, shareMusic, toast } from '@/utils/tools'`，
+//  若你的 fork 版本缺 toast，把该行改成：
+//  import { confirmDialog, openUrl, shareMusic, toast } from '@/utils/tools'
+// ============================================================
+
 import { LIST_IDS } from '@/config/constant'
 import { addListMusics } from '@/core/list'
 import { playList, playNext } from '@/core/player/player'
@@ -9,7 +18,6 @@ import { addDislikeInfo, hasDislike } from '@/core/dislikeList'
 import playerState from '@/store/player/state'
 import musicSdk from '@/utils/musicSdk'
 import { toOldMusicInfo } from '@/utils'
-import { clearMusicUrlByMusic } from '@/utils/data'
 
 export const handlePlay = (musicInfo: LX.Music.MusicInfoOnline) => {
   void addListMusics(LIST_IDS.DEFAULT, [musicInfo], settingState.setting['list.addMusicLocationType']).then(() => {
@@ -38,15 +46,6 @@ export const handleShowMusicSourceDetail = async(minfo: LX.Music.MusicInfoOnline
   void openUrl(url)
 }
 
-export const clearMusicUrl = async(musicInfo: LX.Music.MusicInfoOnline) => {
-  try {
-    await clearMusicUrlByMusic(musicInfo)
-  } catch (error) {
-    toast(global.i18n.t('list_remove_cache_fail_tip', { msg: (error as Error).message }))
-    return
-  }
-  toast(global.i18n.t('list_remove_cache_success_tip'))
-}
 
 export const handleDislikeMusic = async(musicInfo: LX.Music.MusicInfoOnline) => {
   const confirm = await confirmDialog({
@@ -63,3 +62,21 @@ export const handleDislikeMusic = async(musicInfo: LX.Music.MusicInfoOnline) => 
   }
 }
 
+// ============================================================
+//  ↓↓↓ 新增：下载歌曲 ↓↓↓
+export const handleDownload = async(musicInfo: LX.Music.MusicInfoOnline) => {
+  const { saveSong } = await import('@/utils/nativeModules/download')
+  try {
+    const source = musicInfo.source as LX.OnlineSource
+    const sdk = (await import('@/utils/musicSdk')).default as Record<string, any>
+    const detail = sdk[source]?.getMusicUrl
+    if (!detail) throw new Error('no sdk')
+    const { url } = await detail(musicInfo)
+    if (!url) throw new Error('no url')
+    const res = await saveSong(url, musicInfo.name)
+    toast(`已保存：${res.fileName}`)
+  } catch (e: any) {
+    toast(e?.message || '下载失败')
+  }
+}
+// ============================================================

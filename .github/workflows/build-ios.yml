@@ -1,0 +1,56 @@
+name: Build iOS (下载功能)
+
+on:
+  push:
+    branches: [lx-ios-download, ios-adaptation]
+  workflow_dispatch:
+
+jobs:
+  iOS:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install JS deps
+        run: npm install
+
+      - name: Install CocoaPods deps
+        run: cd ios && pod install
+
+      - name: Build unsigned app (CODE_SIGNING off)
+        run: |
+          cd ios
+          xcodebuild -workspace LXMusicMobile.xcworkspace \
+                     -scheme LXMusicMobile \
+                     -configuration Release \
+                     -sdk iphoneos \
+                     build \
+                     CODE_SIGNING_ALLOWED=NO \
+                     CODE_SIGNING_REQUIRED=NO \
+                     CODE_SIGN_IDENTITY="" \
+                     2>&1 | tail -40
+
+      - name: Package IPA (Payload 结构)
+        run: |
+          APP=$(ls ios/build/Release-iphoneos/*.app 2>/dev/null | head -1)
+          if [ -z "$APP" ]; then
+            echo "!! 没找到 .app 产物，看上面 xcodebuild 日志"; exit 1
+          fi
+          echo "app: $APP"
+          cd ios/build
+          rm -rf Payload lx-music-ios-1.9.4-download.ipa
+          mkdir Payload && cp -r "$APP" Payload/
+          zip -r -0 lx-music-ios-1.9.4-download.ipa Payload > /dev/null
+          unzip -l lx-music-ios-1.9.4-download.ipa | tail -3
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lx-music-ios-ipa
+          path: ios/build/lx-music-ios-1.9.4-download.ipa
