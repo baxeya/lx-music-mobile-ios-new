@@ -1,8 +1,12 @@
-import { useRef, useImperativeHandle, forwardRef, useState } from 'react'
+// ============================================================
+//  补丁完整版：ListMenu.tsx（整文件替换版）
+//  在 fansa92/lx-music-mobile 仓库同路径覆盖此文件即可
+// ============================================================
+
+import { useMemo, useRef, useImperativeHandle, forwardRef, useState } from 'react'
 import { useI18n } from '@/lang'
-import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
+import Menu, { type MenuType, type Position } from '@/components/common/Menu'
 import { hasDislike } from '@/core/dislikeList'
-import { hasMusicUrlByMusic } from '@/utils/data'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfoOnline
@@ -12,17 +16,14 @@ export interface SelectInfo {
 }
 const initSelectInfo = {}
 
-const hasUrlCache = async(musicInfo: LX.Music.MusicInfo) => {
-  return hasMusicUrlByMusic(musicInfo)
-}
 export interface ListMenuProps {
   onPlay: (selectInfo: SelectInfo) => void
   onPlayLater: (selectInfo: SelectInfo) => void
   onAdd: (selectInfo: SelectInfo) => void
   onCopyName: (selectInfo: SelectInfo) => void
   onMusicSourceDetail: (selectInfo: SelectInfo) => void
-  onRemoveCache: (selectInfo: SelectInfo) => void
   onDislikeMusic: (selectInfo: SelectInfo) => void
+  onDownload: (selectInfo: SelectInfo) => void // ← 新增
 }
 export interface ListMenuType {
   show: (selectInfo: SelectInfo, position: Position) => void
@@ -37,12 +38,12 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
   const [visible, setVisible] = useState(false)
   const menuRef = useRef<MenuType>(null)
   const selectInfoRef = useRef<SelectInfo>(initSelectInfo as SelectInfo)
-  const [menus, setMenus] = useState<Menus>([])
+  const [isDislikeMusic, setDislikeMusic] = useState(false)
 
   useImperativeHandle(ref, () => ({
     show(selectInfo, position) {
       selectInfoRef.current = selectInfo
-      handleSetMenu(selectInfo.musicInfo)
+      setDislikeMusic(hasDislike(selectInfo.musicInfo))
       if (visible) menuRef.current?.show(position)
       else {
         setVisible(true)
@@ -53,30 +54,17 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
     },
   }))
 
-  const handleSetMenu = (musicInfo: LX.Music.MusicInfo) => {
-    let has_url_cache = false
-    const menu = [
+  const menus = useMemo(() => {
+    return [
       { action: 'play', label: t('play') },
       { action: 'playLater', label: t('play_later') },
-      // { action: 'download', label: '下载' },
+      { action: 'download', label: '下载' }, // ← 原仓库这行是注释掉的，这里启用
       { action: 'add', label: t('add_to') },
       { action: 'copyName', label: t('copy_name') },
       { action: 'musicSourceDetail', label: t('music_source_detail') },
-      { action: 'removeCache', disabled: !has_url_cache, label: t('list_remove_cache') },
-      { action: 'dislike', label: t('dislike'), disabled: hasDislike(musicInfo) },
-    ]
-    setMenus(menu)
-    void hasUrlCache(musicInfo).then((_has_url_cache) => {
-      let isUpdated = false
-      if (has_url_cache != _has_url_cache) {
-        has_url_cache = _has_url_cache
-        menu[menu.findIndex(m => m.action == 'removeCache')].disabled = !has_url_cache
-        isUpdated ||= true
-      }
-
-      if (isUpdated) setMenus([...menu])
-    })
-  }
+      { action: 'dislike', label: t('dislike'), disabled: isDislikeMusic },
+    ] as const
+  }, [t, isDislikeMusic])
 
   const handleMenuPress = ({ action }: typeof menus[number]) => {
     const selectInfo = selectInfoRef.current
@@ -87,6 +75,9 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
       case 'playLater':
         props.onPlayLater(selectInfo)
         break
+      case 'download':
+        props.onDownload(selectInfo) // ← 新增
+        break
       case 'add':
         props.onAdd(selectInfo)
         break
@@ -95,10 +86,6 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
         break
       case 'musicSourceDetail':
         props.onMusicSourceDetail(selectInfo)
-        // setVIsibleMusicPosition(true)
-        break
-      case 'removeCache':
-        props.onRemoveCache(selectInfo)
         break
       case 'dislike':
         props.onDislikeMusic(selectInfo)
