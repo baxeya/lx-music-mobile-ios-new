@@ -1,48 +1,31 @@
 #!/usr/bin/env bash
-# ============================================================
-#  add_pbxproj.sh —— 把 LXMusicDownloadManager.m 注册进 Xcode 工程
-#  用法：bash add_pbxproj.sh ios/LxMusicMobile.xcodeproj/project.pbxproj
-#  幂等：重复执行安全（已注册则跳过）
-#  若失败：把 .m 拖进 Xcode 的 LXMusicMobile target 即可
-# ============================================================
-set -euo pipefail
+# 注册 LXMusicDownloadManager.m 进 Xcode 工程（确定性 sed 插入，幂等）
+# 用法: bash ci/add_pbxproj.sh ios/LxMusicMobile.xcodeproj/project.pbxproj
+PBXPROJ="${1:?用法: add_pbxproj.sh <project.pbxproj 路径>}"
+M="LXMusicDownloadManager.m"
+FR="5A1B2C3D4E5F60718293A4B5"   # fileRef ID
+BF="6A1B2C3D4E5F60718293A4B6"   # buildFile ID
 
-PBXPROJ="$1"
-M_NAME="LXMusicDownloadManager.m"
-
-if [ ! -f "${PBXPROJ:-}" ]; then
-  echo "用法: bash add_pbxproj.sh <project.pbxproj 路径>"
-  exit 1
-fi
-
-if grep -q "$M_NAME" "$PBXPROJ"; then
+if grep -q "$M" "$PBXPROJ"; then
   echo "已注册过，跳过"
   exit 0
 fi
 
-T1=$(openssl rand -hex 12 | tr 'a-f' 'A-F')   # fileRef
-T2=$(openssl rand -hex 12 | tr 'a-f' 'A-F')   # group child
+# 1. PBXBuildFile section
+sed -i '' "s|13B07FC11A68108700A75B9A /\* main.m in Sources \*/ = {isa = PBXBuildFile; fileRef = 13B07FB71A68108700A75B9A /\* main.m \*/; };|&\n\t\t$BF /* $M in Sources */ = {isa = PBXBuildFile; fileRef = $FR /* $M */; };|" "$PBXPROJ"
 
-# 1. file reference + 挂进 LXMusicMobile 分组（一次插入两行）
-awk -v u="$T1" -v c="$T2" -v m="$M_NAME" '
-  /LXMusicMobile \*\/ = {/ && !ins {
-    print
-    print "\t\t" u " /* " m " in Sources */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = " m "; sourceTree = \"<group>\"; };"
-    print "\t\t" c " /* " m " */,"
-    ins = 1
-    next
-  }
-  { print }
-' "$PBXPROJ" > /tmp/pbx.new && mv /tmp/pbx.new "$PBXPROJ"
+# 2. PBXFileReference section
+sed -i '' "s|13B07FB71A68108700A75B9A /\* main.m \*/ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = main.m; path = LxMusicMobile/main.m; sourceTree = \"<group>\"; };|&\n\t\t$FR /* $M */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = $M; sourceTree = \"<group>\"; };|" "$PBXPROJ"
 
-# 2. 注册进 Sources build phase（在第一个 PBXSourcesBuildPhase 的 files 数组尾部）
-FIRST_SOURCES=0
-awk -v u="$T1" '
-  /isa = PBXSourcesBuildPhase;/ { first = !first }
-  first && /^\t\tfiles = \($/ { ins = 1; print; next }
-  ins && /^\t\t\);/ { print "\t\t\t" u " /* LXMusicDownloadManager.m in Sources */,"; ins = 0 }
-  { print }
-' "$PBXPROJ" > /tmp/pbx.new && mv /tmp/pbx.new "$PBXPROJ"
+# 3. LXMusicMobile group children
+sed -i '' "s|13B07FB71A68108700A75B9A /\* main.m \*/,|&\n\t\t\t$FR /* $M */,|" "$PBXPROJ"
 
-echo "完成：$M_NAME 已注册（fileRef=$T1 sources=$T1）"
-echo "提交前建议跑一次：cd ios && xcodebuild -workspace LXMusicMobile.xcworkspace -list 验证 scheme"
+# 4. PBXSourcesBuildPhase files
+sed -i '' "s|13B07FC11A68108700A75B9A /\* main.m in Sources \*/,|&\n\t\t\t$BF /* $M in Sources */,|" "$PBXPROJ"
+
+COUNT=$(grep -c "$M" "$PBXPROJ")
+echo "注册完成，出现次数: $COUNT"
+if [ "$COUNT" -lt 4 ]; then
+  echo "!! 插入不完整（期望 4 处）"
+  exit 1
+fi
