@@ -2,7 +2,6 @@ name: Build iOS (下载功能)
 
 on:
   push:
-    branches: [lx-ios-download, ios-adaptation]
   workflow_dispatch:
 
 jobs:
