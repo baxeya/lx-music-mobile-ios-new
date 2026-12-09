@@ -32,24 +32,26 @@ jobs:
                      build \
                      CODE_SIGNING_ALLOWED=NO \
                      CODE_SIGNING_REQUIRED=NO \
-                     CODE_SIGN_IDENTITY="" \
-                     2>&1 | tail -40
+                     CODE_SIGN_IDENTITY="" 2>&1 | tail -60
+          echo "=== 产物搜索 ==="
+          find . -maxdepth 5 -name "*.app" -type d | head -5
 
       - name: Package IPA (Payload 结构)
         run: |
-          APP=$(ls ios/build/Release-iphoneos/*.app 2>/dev/null | head -1)
+          set -e
+          APP=$(find ios/build -name "*.app" -type d | head -1)
           if [ -z "$APP" ]; then
-            echo "!! 没找到 .app 产物，看上面 xcodebuild 日志"; exit 1
+            echo "!! 没找到 .app 产物"; exit 1
           fi
           echo "app: $APP"
           cd ios/build
-          rm -rf Payload lx-music-ios-1.9.4-download.ipa
-          mkdir Payload && cp -r "$APP" Payload/
-          zip -r -0 lx-music-ios-1.9.4-download.ipa Payload > /dev/null
-          unzip -l lx-music-ios-1.9.4-download.ipa | tail -3
+          rm -rf Payload lx-music-ios-download.ipa
+          mkdir -p Payload && cp -r "$APP" Payload/
+          zip -r -0 lx-music-ios-download.ipa Payload > /dev/null
+          unzip -l lx-music-ios-download.ipa | tail -3
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: lx-music-ios-ipa
-          path: ios/build/lx-music-ios-1.9.4-download.ipa
+          path: ios/build/lx-music-ios-download.ipa
