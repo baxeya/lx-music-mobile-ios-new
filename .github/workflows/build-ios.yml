@@ -22,12 +22,15 @@ jobs:
       - name: Install CocoaPods deps
         run: cd ios && pod install
 
+      - name: Register native module in Xcode project
+        run: bash ci/add_pbxproj.sh ios/LxMusicMobile.xcodeproj/project.pbxproj
+
       - name: Build unsigned app (CODE_SIGNING off)
         run: |
           set -o pipefail
           cd ios
-          xcodebuild -workspace LXMusicMobile.xcworkspace \
-                     -scheme LXMusicMobile \
+          xcodebuild -workspace LxMusicMobile.xcworkspace \
+                     -scheme LxMusicMobile \
                      -configuration Release \
                      -sdk iphoneos \
                      build \
